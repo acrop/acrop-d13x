@@ -11,7 +11,7 @@ LIBS = [
     'quickjs',
     'lwipcore'
 ]
-LIBPATH = [cwd, ]
+LIBPATH = [os.path.join(cwd, 'lib'), ]
 
 CFLAGS = ' -c -ffunction-sections'
 
