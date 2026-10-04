@@ -11,14 +11,16 @@
 #include <ulog.h>
 #endif
 
+extern int acrop_run(void);
+
 int main(void)
 {
 #ifdef ULOG_USING_FILTER
     ulog_global_filter_lvl_set(ULOG_OUTPUT_LVL);
 #endif
+    rt_thread_mdelay(1000);
+    acrop_run();
     return 0;
 }
 
-extern int acrop_run(void);
-
-MSH_CMD_EXPORT(acrop_run, acrop_run function);
+//MSH_CMD_EXPORT(acrop_run, acrop_run function);
