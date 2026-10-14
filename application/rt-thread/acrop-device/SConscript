@@ -12,6 +12,10 @@ LIBS = [
     'lwipcore'
 ]
 LIBPATH = [os.path.join(cwd, 'lib'), ]
+# CMake TLS builds produce an additional archive. TLS-OFF builds contain the
+# rejecting stub in appimg_acrop_device_static and do not reference this archive.
+if os.path.isfile(os.path.join(cwd, 'lib', 'libacrop_tls.a')):
+    LIBS.insert(1, 'acrop_tls')
 
 CFLAGS = ' -c -ffunction-sections'
 
