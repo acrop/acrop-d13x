@@ -3,20 +3,7 @@ Import('rtconfig')
 from building import *
 
 cwd     = GetCurrentDir()
-src     = Glob('*.c', exclude=['sqlprof.c'])
-# Temporary D133 diagnostics. Set SQLPROF=0 to omit all probes.
-# Wrap external calls to the Cat1 library's SQLite, without adding another engine.
-linkflags = ''
-if ARGUMENTS.get('SQLPROF', '1') == '1':
-    src += Glob('sqlprof.c')
-    probes = [
-        'sqlite3_open_v2', 'sqlite3_prepare_v2', 'sqlite3_bind_text',
-        'sqlite3_step', 'sqlite3_finalize', 'sqlite3_close_v2',
-        'pal_open', 'pal_lseek', 'pal_read', 'pal_write', 'pal_fsync',
-        'pal_close', 'pal_unlink', 'rt_mtd_nor_read', 'rt_mtd_nor_write',
-        'rt_mtd_nor_erase_block', 'rt_tick_increase',
-    ]
-    linkflags = ''.join(' -Wl,--wrap=' + name for name in probes)
+src     = Glob('*.c')
 CPPPATH = [cwd, ]
 
 LIBS = [
@@ -34,8 +21,7 @@ CFLAGS = ' -c -ffunction-sections'
 
 install=[('../../../fs_user/', 'data/')]
 
-group   = DefineGroup('Applications', src, depend = [''], CPPPATH = CPPPATH, CFLAGS=CFLAGS, LIBS=LIBS, LIBPATH=LIBPATH, INSTALL=install,
-                      LINKFLAGS=linkflags)
+group   = DefineGroup('Applications', src, depend = [''], CPPPATH = CPPPATH, CFLAGS=CFLAGS, LIBS=LIBS, LIBPATH=LIBPATH,INSTALL=install)
 
 list = os.listdir(cwd)
 for item in list:
