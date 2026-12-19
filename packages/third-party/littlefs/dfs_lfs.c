@@ -676,7 +676,33 @@ static int _dfs_lfs_close(struct dfs_fd* file)
 
 static int _dfs_lfs_ioctl(struct dfs_fd* file, int cmd, void* args)
 {
-    return -ENOSYS;
+    dfs_lfs_fd_t* fd;
+    off_t length;
+    int result;
+
+    if (cmd != RT_FIOFTRUNCATE)
+        return -ENOSYS;
+    if (file->type != FT_REGULAR || args == RT_NULL)
+        return -EINVAL;
+
+    fd = (dfs_lfs_fd_t*)file->data;
+    if (!(fd->u.file.flags & LFS_O_WRONLY))
+        return -EBADF;
+
+    /* LittleFS skips sync on an errored file. Do not report a successful retry. */
+    if (fd->u.file.flags & LFS_F_ERRED)
+        return -EIO;
+
+    length = *(off_t*)args;
+    if (length < 0 || length > LFS_FILE_MAX)
+        return -EINVAL;
+
+    /* SQLite can truncate after its last sync. Commit the new length before
+     * DFS publishes file->size so a metadata failure reaches the caller. */
+    result = lfs_file_truncate(fd->lfs, &fd->u.file, (lfs_off_t)length);
+    if (result == LFS_ERR_OK)
+        result = lfs_file_sync(fd->lfs, &fd->u.file);
+    return _lfs_result_to_dfs(result);
 }
 
 static int _dfs_lfs_read(struct dfs_fd* file, void* buf, size_t len)
@@ -751,7 +777,9 @@ static int _dfs_lfs_write(struct dfs_fd* file, const void* buf, size_t len)
 
     /* update position and file size */
     file->pos = dfs_lfs_fd->u.file.pos;
-    file->size = dfs_lfs_fd->u.file.ctz.size;
+    /* ctz.size can lag buffered writes. fstat reads the DFS size directly. */
+    if (ssize > 0 && (size_t)file->pos > file->size)
+        file->size = (size_t)file->pos;
 
     return ssize;
 }
@@ -766,6 +794,8 @@ static int _dfs_lfs_flush(struct dfs_fd* file)
     RT_ASSERT(file->data != RT_NULL);
 
     dfs_lfs_fd = (dfs_lfs_fd_t*)file->data;
+    if (file->type == FT_REGULAR && (dfs_lfs_fd->u.file.flags & LFS_F_ERRED))
+        return -EIO;
     result = lfs_file_sync(dfs_lfs_fd->lfs, &dfs_lfs_fd->u.file);
 
     return _lfs_result_to_dfs(result);

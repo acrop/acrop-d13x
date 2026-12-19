@@ -14,7 +14,7 @@
         "info": { // Header information about image
             "platform": "d13x",
             "product": "acrop-device",
-            "version": "9.6.4",
+            "version": "9.6.6",
             "media": {
                 "type": "spi-nor",
                 "device_id": 0,

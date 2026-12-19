@@ -705,7 +705,7 @@ sfud_err sfud_erase(const sfud_flash *flash, uint32_t addr, size_t size) {
             SFUD_INFO("Error: Flash erase SPI communicate error.");
             goto __exit;
         }
-        result = wait_busy(flash, SFUD_SECTOR_ERASE_TIMEOUT);
+        result = wait_sector_erase(flash, cur_erase_size);
         if (result != SFUD_SUCCESS) {
             goto __exit;
         }
@@ -1598,3 +1598,47 @@ sfud_err sfud_read_unique_id(const sfud_flash *flash, uint8_t *send_bytes, uint8
 
     return -1;
 }
+
+#ifdef SFUD_RT_ERASE_SLEEP
+/* Called with the flash mutex held. Keep it until WIP clears, but let
+ * other threads run between status reads. One tick is 1 ms on D133. */
+static sfud_err wait_sector_erase(const sfud_flash *flash, size_t sector_size) {
+    rt_thread_t self = rt_thread_self();
+    /* RISC-V mstatus.MIE must be set before a thread can sleep. */
+    if (sector_size != 4096 || !self || self == rt_thread_idle_gethandler() ||
+            !(__get_MSTATUS() & (1U << 3)) || rt_interrupt_get_nest() || rt_critical_level()) {
+        return wait_busy(flash, SFUD_SECTOR_ERASE_TIMEOUT);
+    }
+
+    /* The SDK timeout is a count of 100 us retries, not scheduler ticks. */
+    const uint32_t timeout_us = SFUD_SECTOR_ERASE_TIMEOUT * 100U;
+    const uint32_t start = (uint32_t)aic_get_time_us();
+    sfud_err result;
+    uint8_t status;
+    bool wp_reported = false;
+
+#ifdef RT_USING_PM
+    rt_pm_request(PM_SLEEP_MODE_IDLE);
+#endif
+    for (;;) {
+        result = sfud_read_status(flash, &status);
+        if (result == SFUD_SUCCESS && !(status & SFUD_STATUS_REGISTER_BUSY)) {
+            break;
+        }
+        if (result == SFUD_SUCCESS && !wp_reported && (status & SFUD_WRITE_PROTECTION_MASK)) {
+            SFUD_WP_INFO("Flash is in write protection state: 0x%x.\n", status);
+            wp_reported = true;
+        }
+        if ((uint32_t)aic_get_time_us() - start >= timeout_us) {
+            result = SFUD_ERR_TIMEOUT;
+            SFUD_INFO("Error: Flash sector erase timed out.");
+            break;
+        }
+        rt_thread_delay(1);
+    }
+#ifdef RT_USING_PM
+    rt_pm_release(PM_SLEEP_MODE_IDLE);
+#endif
+    return result;
+}
+#endif

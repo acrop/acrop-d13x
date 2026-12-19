@@ -3516,12 +3516,20 @@ static int lfs_file_rawtruncate(lfs_t *lfs, lfs_file_t *file, lfs_off_t size) {
             return err;
         }
 
-        // lookup new head in ctz skip list
-        err = lfs_ctz_find(lfs, NULL, &file->cache,
-                file->ctz.head, file->ctz.size,
-                size, &file->block, &file->off);
-        if (err) {
-            return err;
+        // The new head contains the last retained byte. At a block
+        // boundary, looking up size would select the first discarded block.
+        if (size == 0) {
+            file->block = (file->flags & LFS_F_INLINE)
+                    ? LFS_BLOCK_INLINE : LFS_BLOCK_NULL;
+            file->off = 0;
+        } else {
+            err = lfs_ctz_find(lfs, NULL, &file->cache,
+                    file->ctz.head, file->ctz.size,
+                    size-1, &file->block, &file->off);
+            if (err) {
+                return err;
+            }
+            file->off += 1;
         }
 
         // need to set pos/block/off consistently so seeking back to
